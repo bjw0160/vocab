@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>TOEFL Live Vocab</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+    <style>
+        :root { --primary: #2563eb; --secondary: #64748b; --accent: #f59e0b; --bg: #f8fafc; --card: #ffffff; --text: #1e293b; }
+        body { font-family: -apple-system, sans-serif; background-color: var(--bg); margin: 0; padding: 15px; color: var(--text); }
+        .container { max-width: 600px; margin: 0 auto; }
+        header { text-align: center; padding: 20px 0; color: var(--primary); }
+        .sticky-controls { position: sticky; top: 10px; z-index: 100; background: var(--card); padding: 15px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        select { width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #ddd; font-size: 16px; appearance: none; background: white; }
+        .word-card { background: var(--card); padding: 20px; border-radius: 16px; margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); border: 1px solid #e2e8f0; }
+        .verb-area { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
+        .verb { font-size: 22px; font-weight: 800; color: var(--primary); }
+        .adj { font-size: 14px; color: var(--secondary); font-style: italic; }
+        .label { font-weight: 700; color: #64748b; font-size: 12px; display: block; margin-top: 10px; text-transform: uppercase; }
+        .tag-group { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+        .tag { font-size: 11px; padding: 3px 7px; border-radius: 5px; background: #f1f5f9; color: #475569; font-weight: 600; }
+        .example-box { background: #fffbeb; padding: 12px; border-radius: 8px; margin-top: 15px; border-left: 4px solid var(--accent); font-size: 14px; color: #451a03; }
+        .loading { text-align: center; padding: 50px; color: #94a3b8; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header><h1>🎓 TOEFL Study Buddy</h1></header>
+
+    <div class="sticky-controls">
+        <select id="categorySelect">
+            <option value="">데이터 로딩 중...</option>
+        </select>
+    </div>
+
+    <div id="wordList">
+        <div class="loading">구글 시트에서 단어를 가져오고 있습니다...</div>
+    </div>
+</div>
+
+<script>
+    // ★ 1단계에서 복사한 구글 시트 CSV URL을 아래 따옴표 안에 넣으세요 ★
+    const SHEET_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRS5LejpVHPRaBcVYNbbjsoBu2WwXGiKLRNdiYObdx2We4LPYu8CGdcd-gt6VLPiiOANSnQNnuMkTQ1/pub?output=csv';
+
+    let allData = [];
+
+    // 구글 시트 데이터 가져오기
+    Papa.parse(SHEET_URL, {
+        download: true,
+        header: true,
+        complete: function(results) {
+            allData = results.data.filter(item => item.Verb); // 빈 행 제거
+            initApp();
+        }
+    });
+
+    function initApp() {
+        const select = document.getElementById('categorySelect');
+        const categories = [...new Set(allData.map(item => item.Category))].filter(Boolean);
+        
+        select.innerHTML = '<option value="">-- 분류를 선택하세요 --</option>';
+        categories.forEach(cat => {
+            const option = document.createElement('option');
+            option.value = cat; option.textContent = cat;
+            select.appendChild(option);
+        });
+
+        select.addEventListener('change', (e) => {
+            const filtered = allData.filter(item => item.Category === e.target.value);
+            render(filtered);
+        });
+    }
+
+    function render(data) {
+        const container = document.getElementById('wordList');
+        container.innerHTML = data.map(item => `
+            <div class="word-card">
+                <div class="verb-area">
+                    <span class="verb">${item.Verb}</span>
+                    <span class="adj">${item.Adjective ? '(' + item.Adjective + ')' : ''}</span>
+                </div>
+                <div>
+                    <span class="label">Definition</span>
+                    <div>${item.Definition}</div>
+                </div>
+                <div>
+                    <span class="label">Context</span>
+                    <div style="color:#059669; font-weight:500;">${item.Context}</div>
+                </div>
+                <div class="tag-group">
+                    <span class="tag">어조: ${item.Tone}</span>
+                    <span class="tag">강도: ${item.Strength}</span>
+                    <span class="tag">의도: ${item.Intent}</span>
+                </div>
+                <div class="example-box">
+                    <span class="label" style="margin-top:0; color:#92400e">Example</span>
+                    ${item.Example || 'No example provided.'}
+                </div>
+            </div>
+        `).join('');
+        window.scrollTo(0, 0);
+    }
+</script>
+</body>
+</html>
