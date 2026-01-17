@@ -6,19 +6,30 @@
     <title>TOEFL Live Vocab</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
     <style>
-        :root { --primary: #2563eb; --secondary: #64748b; --accent: #f59e0b; --bg: #f8fafc; --card: #ffffff; --text: #1e293b; }
-        body { font-family: -apple-system, sans-serif; background-color: var(--bg); margin: 0; padding: 15px; color: var(--text); }
+        :root { --primary: #2563eb; --secondary: #64748b; --accent: #f59e0b; --bg: #f8fafc; --card: #ffffff; --text: #1e293b; --success: #059669; }
+        body { font-family: -apple-system, sans-serif; background-color: var(--bg); margin: 0; padding: 15px; color: var(--text); line-height: 1.5; }
         .container { max-width: 600px; margin: 0 auto; }
-        header { text-align: center; padding: 20px 0; color: var(--primary); }
+        header { text-align: center; padding: 15px 0; color: var(--primary); }
+        
+        /* 필터 컨트롤 영역 */
         .sticky-controls { position: sticky; top: 10px; z-index: 100; background: var(--card); padding: 15px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); margin-bottom: 20px; }
-        select { width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #ddd; font-size: 16px; appearance: none; background: white; }
+        .filter-group { display: flex; flex-direction: column; gap: 10px; }
+        select { width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #ddd; font-size: 15px; background: white; cursor: pointer; }
+        .filter-label { font-size: 11px; font-weight: 700; color: var(--secondary); margin-bottom: -5px; margin-left: 2px; }
+
+        /* 카드 스타일 */
         .word-card { background: var(--card); padding: 20px; border-radius: 16px; margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); border: 1px solid #e2e8f0; }
-        .verb-area { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
-        .verb { font-size: 22px; font-weight: 800; color: var(--primary); }
+        .verb-area { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+        .verb { font-size: 24px; font-weight: 800; color: var(--primary); }
+        .noun-text { font-size: 18px; color: #dc2626; font-weight: 600; }
         .adj { font-size: 14px; color: var(--secondary); font-style: italic; }
-        .label { font-weight: 700; color: #64748b; font-size: 12px; display: block; margin-top: 10px; text-transform: uppercase; }
-        .tag-group { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
-        .tag { font-size: 11px; padding: 3px 7px; border-radius: 5px; background: #f1f5f9; color: #475569; font-weight: 600; }
+        
+        .label { font-weight: 700; color: #64748b; font-size: 12px; display: block; margin-top: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
+        .desc-text { color: #475569; font-size: 14px; margin-top: 2px; }
+        
+        .tag-group { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 12px; }
+        .tag { font-size: 11px; padding: 3px 8px; border-radius: 6px; background: #f1f5f9; color: #475569; font-weight: 600; border: 1px solid #e2e8f0; }
+        
         .example-box { background: #fffbeb; padding: 12px; border-radius: 8px; margin-top: 15px; border-left: 4px solid var(--accent); font-size: 14px; color: #451a03; }
         .loading { text-align: center; padding: 50px; color: #94a3b8; }
     </style>
@@ -29,72 +40,127 @@
     <header><h1>🎓 TOEFL Study Buddy</h1></header>
 
     <div class="sticky-controls">
-        <select id="categorySelect">
-            <option value="">데이터 로딩 중...</option>
-        </select>
+        <div class="filter-group">
+            <div>
+                <div class="filter-label">1단계: 대분류 (Category)</div>
+                <select id="categorySelect"><option value="">로딩 중...</option></select>
+            </div>
+            <div>
+                <div class="filter-label">2단계: 어조 (Tone)</div>
+                <select id="toneSelect" disabled><option value="">대분류를 먼저 선택하세요</option></select>
+            </div>
+        </div>
     </div>
 
     <div id="wordList">
-        <div class="loading">구글 시트에서 단어를 가져오고 있습니다...</div>
+        <div class="loading">데이터를 가져오고 있습니다...</div>
     </div>
 </div>
 
 <script>
-    // ★ 1단계에서 복사한 구글 시트 CSV URL을 아래 따옴표 안에 넣으세요 ★
     const SHEET_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRS5LejpVHPRaBcVYNbbjsoBu2WwXGiKLRNdiYObdx2We4LPYu8CGdcd-gt6VLPiiOANSnQNnuMkTQ1/pub?output=csv';
 
     let allData = [];
 
-    // 구글 시트 데이터 가져오기
     Papa.parse(SHEET_URL, {
-        download: true,
-        header: true,
+        download: true, header: true,
         complete: function(results) {
-            allData = results.data.filter(item => item.Verb); // 빈 행 제거
+            allData = results.data.filter(item => item.Verb && item.Verb.trim() !== ""); 
             initApp();
         }
     });
 
+    const catSelect = document.getElementById('categorySelect');
+    const toneSelect = document.getElementById('toneSelect');
+    const container = document.getElementById('wordList');
+
     function initApp() {
-        const select = document.getElementById('categorySelect');
         const categories = [...new Set(allData.map(item => item.Category))].filter(Boolean);
-        
-        select.innerHTML = '<option value="">-- 분류를 선택하세요 --</option>';
+        catSelect.innerHTML = '<option value="">-- 대분류 선택 --</option>';
         categories.forEach(cat => {
-            const option = document.createElement('option');
-            option.value = cat; option.textContent = cat;
-            select.appendChild(option);
+            const opt = document.createElement('option');
+            opt.value = opt.textContent = cat;
+            catSelect.appendChild(opt);
         });
 
-        select.addEventListener('change', (e) => {
-            const filtered = allData.filter(item => item.Category === e.target.value);
-            render(filtered);
+        catSelect.addEventListener('change', handleCategoryChange);
+        toneSelect.addEventListener('change', handleToneChange);
+    }
+
+    function handleCategoryChange() {
+        const selectedCat = catSelect.value;
+        if (!selectedCat) {
+            toneSelect.innerHTML = '<option value="">대분류를 먼저 선택하세요</option>';
+            toneSelect.disabled = true;
+            container.innerHTML = '<div class="loading">분류를 선택해 주세요.</div>';
+            return;
+        }
+
+        // 선택된 카테고리의 데이터 필터링
+        const filteredByCat = allData.filter(item => item.Category === selectedCat);
+        
+        // 해당 카테고리 내의 Tone들만 추출
+        const tones = [...new Set(filteredByCat.map(item => item.Tone))].filter(Boolean);
+        
+        toneSelect.innerHTML = '<option value="ALL">-- 어조 전체보기 --</option>';
+        tones.forEach(t => {
+            const opt = document.createElement('option');
+            opt.value = opt.textContent = t;
+            toneSelect.appendChild(opt);
         });
+        toneSelect.disabled = false;
+
+        render(filteredByCat);
+    }
+
+    function handleToneChange() {
+        const selectedCat = catSelect.value;
+        const selectedTone = toneSelect.value;
+        
+        let filtered = allData.filter(item => item.Category === selectedCat);
+        if (selectedTone !== "ALL") {
+            filtered = filtered.filter(item => item.Tone === selectedTone);
+        }
+        render(filtered);
     }
 
     function render(data) {
-        const container = document.getElementById('wordList');
+        if (data.length === 0) {
+            container.innerHTML = '<div class="loading">해당하는 단어가 없습니다.</div>';
+            return;
+        }
+
         container.innerHTML = data.map(item => `
             <div class="word-card">
                 <div class="verb-area">
                     <span class="verb">${item.Verb}</span>
+                    <span class="noun-text">/ ${item.Noun || ''}</span>
                     <span class="adj">${item.Adjective ? '(' + item.Adjective + ')' : ''}</span>
                 </div>
+
                 <div>
                     <span class="label">Definition</span>
                     <div>${item.Definition}</div>
                 </div>
+
+                <div>
+                    <span class="label">Descriptiveness</span>
+                    <div class="desc-text">${item.Descriptiveness || '-'}</div>
+                </div>
+
                 <div>
                     <span class="label">Context</span>
-                    <div style="color:#059669; font-weight:500;">${item.Context}</div>
+                    <div style="color:var(--success); font-weight:500;">${item.Context}</div>
                 </div>
+
                 <div class="tag-group">
-                    <span class="tag">어조: ${item.Tone}</span>
-                    <span class="tag">강도: ${item.Strength}</span>
-                    <span class="tag">의도: ${item.Intent}</span>
+                    <span class="tag" style="background:#eff6ff; color:#1d4ed8;">Tone: ${item.Tone}</span>
+                    <span class="tag">Strength: ${item.Strength}</span>
+                    <span class="tag">Intent: ${item.Intent}</span>
                 </div>
+
                 <div class="example-box">
-                    <span class="label" style="margin-top:0; color:#92400e">Example</span>
+                    <span class="label" style="margin-top:0; color:#92400e">Example Case</span>
                     ${item.Example || 'No example provided.'}
                 </div>
             </div>
